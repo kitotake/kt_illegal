@@ -1,0 +1,6 @@
+-- Module coke — à développer dans une prochaine étape
+-- Structure identique au module weed :
+--   client/coke_client.lua
+--   server/coke_server.lua
+--
+-- Activer dans config/drugs.lua : Config.Drugs["coke"].enabled = true
