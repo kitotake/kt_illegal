@@ -3,7 +3,7 @@
 -- ─────────────────────────────────────────────────────────────
 
 KT.Server        = KT.Server or {}
-KT.Server.Plants = {}   -- { [id] = Plant }
+KT.Server.Plants = {}
 
 -- ── Chargement au démarrage ──────────────────────────────────
 AddEventHandler('onResourceStart', function(resource)
@@ -28,7 +28,6 @@ RegisterNetEvent('kt_illegal:server:plantSeed', function(drug, coords, heading)
     local cfg = Config.Drugs[drug]
     if not cfg or not cfg.enabled then return end
 
-    -- Vérifier nb max de plantes par joueur
     local identifier = KT.GetIdentifier(src)
     local count      = 0
     for _, p in pairs(KT.Server.Plants) do
@@ -51,7 +50,6 @@ RegisterNetEvent('kt_illegal:server:plantSeed', function(drug, coords, heading)
     KT.DB_InsertPlant(plant, function(id)
         plant.id = id
         KT.Server.Plants[id] = plant
-        -- Notifier tous les joueurs proches
         TriggerClientEvent('kt_illegal:client:plantAdded', -1, plant:Serialize())
     end)
 end)
@@ -98,12 +96,10 @@ RegisterNetEvent('kt_illegal:server:harvestPlant', function(plantId)
     local cfg   = Config.Drugs[plant.drug]
     local yield = KT.RandBetween(cfg.harvest.min_yield, cfg.harvest.max_yield)
 
-    -- Donner items
     KT.GiveItem(src, cfg.items.raw, yield)
     TriggerClientEvent('kt_illegal:client:notify', src,
         string.format("🌿 Récolte : %d %s", yield, cfg.items.raw), "success")
 
-    -- Supprimer la plante
     KT.DB_DeletePlant(plantId)
     KT.Server.Plants[plantId] = nil
     TriggerClientEvent('kt_illegal:client:plantRemoved', -1, plantId)
@@ -122,33 +118,56 @@ end)
 -- ── Tick croissance (toutes les minutes) ─────────────────────
 CreateThread(function()
     while true do
-        Wait(60000) -- 1 minute
-        for id, plant in pairs(KT.Server.Plants) do
-            local cfg = Config.Drugs[plant.drug]
-            if cfg and cfg.enabled then
-                -- Avancer le stade si progression complète
-                if plant:GetGrowthProgress() >= 1.0 and plant.stage < cfg.grow.stages then
-                    plant.stage         = plant.stage + 1
-                    plant.stage_started = os.time()
-                    KT.DB_UpdatePlant(plant)
-                    TriggerClientEvent('kt_illegal:client:plantUpdated', -1, plant:Serialize())
-                    KT.Log("Plante #" .. id .. " → stade " .. plant.stage)
-                end
+        Wait(60000)
 
-                -- Diminuer eau si pas arrosé
-                if cfg.grow.water_required then
-                    plant.water_level = KT.Clamp(
-                        plant.water_level - 5,
-                        0, 100
-                    )
-                    if plant.water_level <= 0 then
-                        KT.Log("Plante #" .. id .. " morte (déshydratation)")
-                        KT.DB_DeletePlant(id)
-                        KT.Server.Plants[id] = nil
-                        TriggerClientEvent('kt_illegal:client:plantRemoved', -1, id)
-                    end
+        -- FIX: on collecte d'abord les ids à traiter pour éviter
+        -- de modifier la table pendant qu'on itère dessus.
+        local toProcess = {}
+        for id, plant in pairs(KT.Server.Plants) do
+            toProcess[#toProcess + 1] = id
+        end
+
+        for _, id in ipairs(toProcess) do
+            local plant = KT.Server.Plants[id]
+            -- La plante peut avoir été supprimée pendant ce tick
+            if not plant then goto continue end
+
+            local cfg = Config.Drugs[plant.drug]
+            if not cfg or not cfg.enabled then goto continue end
+
+            local dirty = false  -- FIX: flag pour savoir si on doit persister
+
+            -- Diminuer eau si nécessaire (AVANT le check de mort)
+            if cfg.grow.water_required then
+                plant.water_level = KT.Clamp(plant.water_level - 5, 0, 100)
+                dirty = true
+
+                if plant.water_level <= 0 then
+                    KT.Log("Plante #" .. id .. " morte (déshydratation)")
+                    -- FIX: supprimer d'abord, PUIS goto pour éviter
+                    -- tout accès ultérieur à cette plante dans ce tick.
+                    KT.DB_DeletePlant(id)
+                    KT.Server.Plants[id] = nil
+                    TriggerClientEvent('kt_illegal:client:plantRemoved', -1, id)
+                    goto continue
                 end
             end
+
+            -- Avancer le stade si la progression est complète
+            if plant:GetGrowthProgress() >= 1.0 and plant.stage < cfg.grow.stages then
+                plant.stage         = plant.stage + 1
+                plant.stage_started = os.time()
+                dirty = true
+                TriggerClientEvent('kt_illegal:client:plantUpdated', -1, plant:Serialize())
+                KT.Log("Plante #" .. id .. " → stade " .. plant.stage)
+            end
+
+            -- FIX: persister le water_level même sans changement de stade
+            if dirty then
+                KT.DB_UpdatePlant(plant)
+            end
+
+            ::continue::
         end
     end
 end)

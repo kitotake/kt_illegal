@@ -28,7 +28,15 @@ end)
 -- ── Charger toutes les plantes au démarrage ──────────────────
 function KT.DB_LoadAllPlants()
     MySQL.query('SELECT * FROM `kt_illegal_plants`', {}, function(rows)
-        if not rows then return end
+        if not rows then
+            KT.Log("Aucun résultat BDD (table vide ou erreur)", "WARN")
+            return
+        end
+
+        -- FIX: #rows retourne toujours 0 sur les résultats oxmysql
+        -- (table indexée par entiers mais pas séquentielle).
+        -- On utilise un compteur manuel dans la boucle.
+        local count = 0
         for _, row in ipairs(rows) do
             local plant = Plant.New({
                 id            = row.id,
@@ -45,8 +53,9 @@ function KT.DB_LoadAllPlants()
                 stage_started = row.stage_started,
             })
             KT.Server.Plants[plant.id] = plant
+            count = count + 1
         end
-        KT.Log(string.format("%d plantes chargées depuis la BDD", #rows))
+        KT.Log(string.format("%d plantes chargées depuis la BDD", count))
     end)
 end
 

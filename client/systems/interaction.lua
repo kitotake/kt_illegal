@@ -27,15 +27,18 @@ end
 
 -- ── Menu contextuel ──────────────────────────────────────────
 function KT.OpenPlantMenu(plant)
-    -- Utilise kt_lib context menu (adapter si besoin)
+    local cfg = Config.Drugs[plant.drug]
+    -- FIX: guard nil sur cfg avant d'accéder à ses champs
+    local stagesTotal = (cfg and cfg.grow and cfg.grow.stages) or "?"
+
     local options = {
         {
             title    = "🌡 État de la plante",
             disabled = true,
             description = string.format(
-                "Stade: %d/%d | Eau: %d%% | Lampe: %s",
+                "Stade: %d/%s | Eau: %d%% | Lampe: %s",
                 plant.stage,
-                Config.Drugs[plant.drug].grow.stages,
+                tostring(stagesTotal),
                 plant.water_level,
                 plant.has_lamp and "✅" or "❌"
             ),
@@ -58,9 +61,10 @@ function KT.OpenPlantMenu(plant)
         },
     }
 
+    local label = (cfg and cfg.label) or plant.drug:upper()
     exports['kt_lib']:registerContext({
         id      = 'kt_plant_menu',
-        title   = '🌿 ' .. Config.Drugs[plant.drug].label,
+        title   = '🌿 ' .. label,
         options = options,
     })
     exports['kt_lib']:showContext('kt_plant_menu')
@@ -68,9 +72,6 @@ end
 
 -- ── Action : Arroser ─────────────────────────────────────────
 function KT.Action_Water(plant)
-    -- Vérifier item eau
-    -- TODO: check inventaire selon Config.Inventory
-
     Config.ProgressBar("Arrosage...", 3000, function(cancelled)
         if cancelled then return end
         TriggerServerEvent('kt_illegal:server:waterPlant', plant.id)
@@ -81,6 +82,7 @@ end
 -- ── Action : Récolte ─────────────────────────────────────────
 function KT.Action_Harvest(plant)
     local cfg = Config.Drugs[plant.drug]
+    if not cfg then return end
     Config.ProgressBar("Récolte en cours...", cfg.harvest.duration, function(cancelled)
         if cancelled then return end
         TriggerServerEvent('kt_illegal:server:harvestPlant', plant.id)
@@ -88,15 +90,18 @@ function KT.Action_Harvest(plant)
 end
 
 -- ── Action : Installer lampe ─────────────────────────────────
+-- FIX: on n'appelle plus KT.SpawnLamp ici.
+-- La lampe est spawnée dans client/main.lua → plantUpdated,
+-- une fois que le serveur a confirmé l'action.
+-- Cela évite les props fantômes si le serveur refuse.
 function KT.Action_PlaceLamp(plant)
     if plant.has_lamp then
         Config.Notify("Une lampe est déjà installée.", "warning")
         return
     end
-    -- TODO: check item lampe dans inventaire
+    -- TODO: vérifier item lampe dans inventaire avant l'envoi
     TriggerServerEvent('kt_illegal:server:placeLamp', plant.id)
-    KT.SpawnLamp(plant)
-    Config.Notify("💡 Lampe UV installée !", "success")
+    Config.Notify("💡 Installation en cours...", "info")
 end
 
 -- ── Action : Engrais ─────────────────────────────────────────

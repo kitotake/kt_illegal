@@ -40,6 +40,7 @@ end
 
 -- ── Temps formaté (secondes → mm:ss) ────────────────────────
 function KT.FormatTime(seconds)
+    seconds = math.floor(seconds) -- FIX: os.time() peut renvoyer un float
     local m = math.floor(seconds / 60)
     local s = seconds % 60
     return string.format("%02d:%02d", m, s)
@@ -61,8 +62,11 @@ function KT.Decode(str)
     return nil
 end
 
--- ── Vérifier si un joueur est proche d'un point ─────────────
-if IsDuplicityVersion then return end -- server-only guard
+-- ── Vérifier si un joueur est proche d'un point (CLIENT ONLY) ─
+-- FIX: IsDuplicityVersion retourne true côté SERVEUR.
+--      Ce guard bloque bien l'exécution serveur, la fonction
+--      reste disponible côté client uniquement.
+if IsDuplicityVersion() then return end
 
 function KT.IsNearby(coords, radius)
     local ped = PlayerPedId()

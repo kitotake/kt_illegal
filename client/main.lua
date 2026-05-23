@@ -3,10 +3,8 @@
 -- ─────────────────────────────────────────────────────────────
 
 KT.Client = KT.Client or {}
-
--- Cache local des plantes visibles
-KT.Client.Plants   = {}   -- { [id] = Plant }
-KT.Client.NearPlant = nil -- plante la plus proche
+KT.Client.Plants    = {}
+KT.Client.NearPlant = nil
 
 -- ── Init ─────────────────────────────────────────────────────
 AddEventHandler('onClientResourceStart', function(resource)
@@ -21,7 +19,6 @@ RegisterNetEvent('kt_illegal:client:loadPlants', function(plantsData)
     for _, data in ipairs(plantsData) do
         local plant = Plant.Deserialize(data)
         KT.Client.Plants[plant.id] = plant
-        -- Spawner le prop en monde
         KT.SpawnPlantProp(plant)
     end
 end)
@@ -36,21 +33,45 @@ end)
 
 -- ── Mise à jour d'une plante ─────────────────────────────────
 RegisterNetEvent('kt_illegal:client:plantUpdated', function(data)
-    local plant = Plant.Deserialize(data)
-    if KT.Client.Plants[plant.id] then
-        -- Màj prop si changement de stade
-        local oldStage = KT.Client.Plants[plant.id].stage
-        KT.Client.Plants[plant.id] = plant
-        if oldStage ~= plant.stage then
-            KT.UpdatePlantProp(plant)
+    local existing = KT.Client.Plants[data.id]
+    local newPlant = Plant.Deserialize(data)
+
+    if existing then
+        -- FIX: transférer les entités GTA vers le nouvel objet
+        -- AVANT de remplacer la référence, pour ne pas les perdre.
+        newPlant.prop_entity = existing.prop_entity
+        newPlant.lamp_entity = existing.lamp_entity
+
+        local oldStage   = existing.stage
+        local hadLamp    = existing.has_lamp
+        KT.Client.Plants[newPlant.id] = newPlant
+
+        -- Mettre à jour le prop si le stade a changé
+        if oldStage ~= newPlant.stage then
+            KT.UpdatePlantProp(newPlant)
+        end
+
+        -- FIX: spawner la lampe ici (réponse serveur confirmée)
+        -- plutôt que de le faire optimistement côté client
+        if not hadLamp and newPlant.has_lamp then
+            KT.SpawnLamp(newPlant)
+        end
+    else
+        -- Plante inconnue localement (autre joueur l'a planté pendant qu'on était là)
+        KT.Client.Plants[newPlant.id] = newPlant
+        KT.SpawnPlantProp(newPlant)
+        if newPlant.has_lamp then
+            KT.SpawnLamp(newPlant)
         end
     end
 end)
 
 -- ── Suppression d'une plante ─────────────────────────────────
 RegisterNetEvent('kt_illegal:client:plantRemoved', function(id)
-    if KT.Client.Plants[id] then
-        KT.DeletePlantProp(KT.Client.Plants[id])
+    local plant = KT.Client.Plants[id]
+    if plant then
+        KT.DeletePlantProp(plant)
+        KT.DeleteLamp(plant)
         KT.Client.Plants[id] = nil
     end
 end)
@@ -75,11 +96,9 @@ CreateThread(function()
 
         if nearest then
             sleep = 0
-            -- Afficher le texte d'aide
             local hint = KT.GetPlantHint(nearest)
             KT.DrawText3D(nearest.coords, hint)
 
-            -- Touche interaction
             if IsControlJustPressed(0, Config.InteractKey) then
                 KT.InteractWithPlant(nearest)
             end

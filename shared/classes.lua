@@ -3,45 +3,45 @@
 -- ─────────────────────────────────────────────────────────────
 
 -- ── Classe Plant ─────────────────────────────────────────────
--- Représente un pot/plante en cours de culture
 Plant = {}
 Plant.__index = Plant
 
 function Plant.New(data)
     local self = setmetatable({}, Plant)
-    self.id          = data.id or nil          -- ID BDD
-    self.drug        = data.drug or "weed"     -- type de drogue
-    self.owner       = data.owner or nil       -- identifiant joueur
-    self.coords      = data.coords             -- vector3
-    self.heading     = data.heading or 0.0
-    self.stage       = data.stage or 1         -- stade actuel (1-4)
-    self.water_level = data.water_level or 100 -- % eau (0-100)
-    self.has_lamp    = data.has_lamp or false  -- lampe UV active
-    self.fertilized  = data.fertilized or false
-    self.planted_at  = data.planted_at or os.time()
-    self.last_watered = data.last_watered or os.time()
+    self.id           = data.id or nil
+    self.drug         = data.drug or "weed"
+    self.owner        = data.owner or nil
+    self.coords       = data.coords
+    self.heading      = data.heading or 0.0
+    self.stage        = data.stage or 1
+    self.water_level  = data.water_level or 100
+    self.has_lamp     = data.has_lamp or false
+    self.fertilized   = data.fertilized or false
+    self.planted_at   = data.planted_at or os.time()
+    self.last_watered  = data.last_watered or os.time()
     self.stage_started = data.stage_started or os.time()
-    self.prop_entity = nil                     -- entité GTA (client only)
+    self.prop_entity  = nil  -- entité GTA (client only)
+    self.lamp_entity  = nil  -- entité lampe (client only)
     return self
 end
 
 function Plant:IsThirsty()
     local cfg = Config.Drugs[self.drug]
-    if not cfg or not cfg.grow.water_required then return false end
+    -- FIX: nil-check + guard water_required
+    if not cfg or not cfg.grow or not cfg.grow.water_required then return false end
     return (os.time() - self.last_watered) >= cfg.grow.water_interval
 end
 
 function Plant:GetGrowthProgress()
     local cfg = Config.Drugs[self.drug]
-    if not cfg then return 0 end
+    -- FIX: nil-check complet avant tout accès
+    if not cfg or not cfg.grow then return 0 end
     local time_per_stage = cfg.grow.time_per_stage
 
-    -- Bonus lampe
-    if self.has_lamp then
+    if self.has_lamp and cfg.grow.lamp_bonus then
         time_per_stage = time_per_stage * (1 - cfg.grow.lamp_bonus)
     end
-    -- Bonus engrais
-    if self.fertilized then
+    if self.fertilized and cfg.grow.fertilizer_bonus then
         time_per_stage = time_per_stage * (1 - cfg.grow.fertilizer_bonus)
     end
 
@@ -50,7 +50,10 @@ function Plant:GetGrowthProgress()
 end
 
 function Plant:IsReadyToHarvest()
-    return self.stage >= Config.Drugs[self.drug].grow.stages
+    local cfg = Config.Drugs[self.drug]
+    -- FIX: nil-check avant accès à .grow.stages
+    if not cfg or not cfg.grow then return false end
+    return self.stage >= cfg.grow.stages
         and self:GetGrowthProgress() >= 1.0
 end
 
@@ -77,16 +80,15 @@ function Plant.Deserialize(data)
 end
 
 -- ── Classe Lab ───────────────────────────────────────────────
--- Représente un laboratoire de traitement (futur)
 Lab = {}
 Lab.__index = Lab
 
 function Lab.New(data)
     local self = setmetatable({}, Lab)
-    self.id      = data.id or nil
-    self.drug    = data.drug or "weed"
-    self.owner   = data.owner or nil
-    self.coords  = data.coords
-    self.active  = data.active or false
+    self.id     = data.id or nil
+    self.drug   = data.drug or "weed"
+    self.owner  = data.owner or nil
+    self.coords = data.coords
+    self.active = data.active or false
     return self
 end

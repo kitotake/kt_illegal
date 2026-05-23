@@ -7,11 +7,16 @@ version     '1.0.0'
 author      'KT'
 
 -- Shared (chargé côté client ET serveur)
+-- FIX: config chargé AVANT classes pour que Config.Drugs
+-- soit disponible dès la première instanciation de Plant.
 shared_scripts {
-    'shared/utils.lua',
-    'shared/classes.lua',
     'config/config.lua',
     'config/drugs.lua',
+    'config/market.lua',
+    'config/breeding.lua',
+    'config/events.lua',
+    'shared/utils.lua',
+    'shared/classes.lua',
 }
 
 -- Client
