@@ -3,7 +3,7 @@ game 'gta5'
 
 name        'kt_illegal'
 description 'Système activités illégales modulaire - KT'
-version     '1.0.0'
+version     '1.0.4'
 author      'KT'
 
 -- Shared (chargé côté client ET serveur)
